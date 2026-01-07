@@ -1,0 +1,100 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  DOCTOR
+  SECRETARY
+  ADMIN
+  LAB
+}
+
+enum ReferralStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  role      Role     @default(DOCTOR)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  doctor    Doctor?
+  secretary Secretary?
+}
+
+model Doctor {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  
+  name           String
+  specialization String
+  licenseNumber  String   @unique
+  clinicAddress  String?
+  clinicLat      Float?
+  clinicLng      Float?
+
+  // Referrals sent by this doctor
+  sentReferrals     Referral[] @relation("SentBy")
+  // Referrals received by this doctor
+  receivedReferrals Referral[] @relation("ReceivedBy")
+}
+
+model Secretary {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  
+  name      String
+  clinicId  String? // In the future, we link this to a Clinic model
+}
+
+model Patient {
+  id         String   @id @default(uuid())
+  nationalId String   @unique
+  name       String
+  phone      String?
+  dob        DateTime?
+  
+  referrals  Referral[]
+}
+
+model Referral {
+  id               String         @id @default(uuid())
+  code             String         @unique // The "REF-XXXX" code
+  status           ReferralStatus @default(PENDING)
+  
+  // Who sent it?
+  referrerId       String
+  referrer         Doctor         @relation("SentBy", fields: [referrerId], references: [id])
+  
+  // Who is it for?
+  specialistId     String
+  specialist       Doctor         @relation("ReceivedBy", fields: [specialistId], references: [id])
+  
+  // Who is the patient?
+  patientId        String
+  patient          Patient        @relation(fields: [patientId], references: [id])
+  
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  
+  // Medical data (initially empty, filled by human-in-the-loop later)
+  notes            String?        @db.Text
+  prescriptionImg  String?        // URL to S3 bucket
+}
